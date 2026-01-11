@@ -29,11 +29,11 @@ namespace engine.UI
                 if (analyzedSubdomains.Any())
                 {
                     var analyzedNode = subdomainsNode.AddNode($"[green]✅ Analyzed Subdomains ({analyzedSubdomains.Count})[/]");
-                    
+
                     foreach (var subdomain in analyzedSubdomains.OrderBy(s => s.SubdomainName))
                     {
                         var subNode = analyzedNode.AddNode($"[bold blue]{subdomain.SubdomainName}[/]");
-                        
+
                         // Add status indicator
                         var statusColor = subdomain.Status switch
                         {
@@ -113,11 +113,11 @@ namespace engine.UI
                             >= 2 => "green",
                             _ => "gray"
                         };
-                        
+
                         var riskLevel = subdomain.RiskScore switch
                         {
                             >= 8 => "Critical",
-                            >= 6 => "High", 
+                            >= 6 => "High",
                             >= 4 => "Medium",
                             >= 2 => "Low",
                             _ => "Minimal"
@@ -134,20 +134,20 @@ namespace engine.UI
                     foreach (var subdomain in basicSubdomains.Take(10).OrderBy(s => s.SubdomainName))
                     {
                         var subNode = basicNode.AddNode($"[aqua]{subdomain.SubdomainName}[/]");
-                        
+
                         // Show actual status or default message
-                        var statusMessage = !string.IsNullOrEmpty(subdomain.Status) 
+                        var statusMessage = !string.IsNullOrEmpty(subdomain.Status)
                             ? $"📊 Status: {subdomain.Status}"
                             : "🔍 Awaiting detailed analysis";
-                        
+
                         var statusColor = subdomain.Status switch
                         {
                             "Discovery Pending" => "yellow",
-                            "Basic Data Only" => "orange1", 
+                            "Basic Data Only" => "orange1",
                             "Failed" => "red",
                             _ => "dim"
                         };
-                        
+
                         subNode.AddNode($"[{statusColor}]{statusMessage}[/]");
 
                         // Add IP addresses even for basic subdomains
@@ -258,14 +258,14 @@ namespace engine.UI
                 {
                     >= 8 => "Critical",
                     >= 6 => "High",
-                    >= 4 => "Medium", 
+                    >= 4 => "Medium",
                     >= 2 => "Low",
                     _ => "Minimal"
                 };
 
                 // Format IP addresses with type indicators
-                var ipDisplay = subdomain.Ips.Any() 
-                    ? string.Join("\n", subdomain.Ips.Take(3).Select(ip => 
+                var ipDisplay = subdomain.Ips.Any()
+                    ? string.Join("\n", subdomain.Ips.Take(3).Select(ip =>
                         $"{ip} [dim]({(ip.Contains(":") ? "IPv6" : "IPv4")})[/]")) +
                       (subdomain.Ips.Count > 3 ? $"\n[dim]+{subdomain.Ips.Count - 3} more[/]" : "")
                     : "[dim]None[/]";
@@ -304,13 +304,13 @@ namespace engine.UI
             }
 
             AnsiConsole.Write(table);
-            
+
             // Add summary statistics
             var totalIps = subdomains.Sum(s => s.Ips.Count);
             var totalCnames = subdomains.Sum(s => s.Cnames.Count);
             var analyzedCount = subdomains.Count(s => s.Ips.Any() || s.Cnames.Any() || !string.IsNullOrEmpty(s.Identified));
             var highRiskCount = subdomains.Count(s => s.RiskScore >= 6);
-            
+
             var statsPanel = new Panel(
                 $"[yellow]📊 Analysis Summary[/]\n" +
                 $"• [aqua]Total Subdomains:[/] {subdomains.Count}\n" +
@@ -330,13 +330,18 @@ namespace engine.UI
         {
             var color = isCompleted ? "green" : "blue";
             var icon = isCompleted ? "✅" : "🔄";
-            
+
             AnsiConsole.MarkupLine($"[{color}]{icon} {message}[/]");
         }
 
         public static void ShowError(string message)
         {
             AnsiConsole.MarkupLine($"[red]❌ {message}[/]");
+        }
+
+        public static void ShowWarning(string message)
+        {
+            AnsiConsole.MarkupLine($"[yellow]⚠️ {message}[/]");
         }
 
         public static void ShowSuccess(string message)
@@ -349,7 +354,7 @@ namespace engine.UI
             var rule = new Rule($"[bold yellow]{title}[/]")
                 .Centered()
                 .RuleStyle("blue");
-            
+
             AnsiConsole.Write(rule);
         }
 

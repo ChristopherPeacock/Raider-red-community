@@ -35,7 +35,7 @@ namespace engine
                         .PageSize(10)
                         .AddChoices(new[] {
                             "🌐 API Configuration",
-                            "⏱️ Scan Settings", 
+                            "⏱️ Scan Settings",
                             "📊 Output Preferences",
                             "🔒 Security Settings",
                             "🛠️ Advanced Options",
@@ -113,34 +113,59 @@ namespace engine
             var currentUrl = _settings["API_URL"];
             AnsiConsole.MarkupLine($"[dim]Current API URL: {currentUrl}[/]");
 
-            var newUrl = AnsiConsole.Ask<string>("[cyan]Enter new API URL:[/]", currentUrl);
-            
-            // Test connection
-            if (AnsiConsole.Confirm($"Test connection to {newUrl}?"))
+            // Check current storage mode
+            var dataManager = new engine.Data.DataStorageManager();
+            var isApiAvailable = dataManager.IsApiAvailableAsync().GetAwaiter().GetResult();
+
+            if (isApiAvailable)
             {
-                SpectreDisplay.ShowDiscoveryProgress("Testing API connection...");
-                
-                // Simulate API test
-                System.Threading.Thread.Sleep(1500);
-                
-                if (newUrl.Contains("test") || newUrl.Contains("localhost"))
-                {
-                    SpectreDisplay.ShowSuccess("✅ API connection successful!");
-                    _settings["API_URL"] = newUrl;
-                }
-                else
-                {
-                    SpectreDisplay.ShowError("❌ Failed to connect to API");
-                    if (AnsiConsole.Confirm("Save URL anyway?"))
-                    {
-                        _settings["API_URL"] = newUrl;
-                    }
-                }
+                AnsiConsole.MarkupLine("[green]✅ API is currently available - using API storage[/]");
             }
             else
             {
-                _settings["API_URL"] = newUrl;
-                SpectreDisplay.ShowSuccess("API URL updated without testing");
+                AnsiConsole.MarkupLine("[yellow]⚠️ API unavailable - using SQLite fallback storage[/]");
+            }
+            AnsiConsole.WriteLine();
+
+            var choice = AnsiConsole.Prompt(
+                new SelectionPrompt<string>()
+                    .Title("[cyan]What would you like to do?[/]")
+                    .AddChoices(new[] {
+                        "Change API URL",
+                        "Test API Connection",
+                        "Reset Connection Check",
+                        "Back"
+                    }));
+
+            switch (choice)
+            {
+                case "Change API URL":
+                    var newUrl = AnsiConsole.Ask<string>("[cyan]Enter new API URL:[/]", currentUrl);
+                    _settings["API_URL"] = newUrl;
+                    engine.Data.DataStorageManager.ResetApiCheck();
+                    SpectreDisplay.ShowSuccess("API URL updated! Connection will be retested on next operation.");
+                    break;
+
+                case "Test API Connection":
+                    SpectreDisplay.ShowDiscoveryProgress("Testing API connection...");
+                    engine.Data.DataStorageManager.ResetApiCheck();
+                    var testManager = new engine.Data.DataStorageManager();
+                    var testResult = testManager.IsApiAvailableAsync().GetAwaiter().GetResult();
+
+                    if (testResult)
+                    {
+                        SpectreDisplay.ShowSuccess("✅ API connection successful!");
+                    }
+                    else
+                    {
+                        SpectreDisplay.ShowError("❌ Failed to connect to API - will use SQLite storage");
+                    }
+                    break;
+
+                case "Reset Connection Check":
+                    engine.Data.DataStorageManager.ResetApiCheck();
+                    SpectreDisplay.ShowSuccess("Connection check reset! Will retest on next operation.");
+                    break;
             }
         }
 
@@ -168,10 +193,10 @@ namespace engine
                     .Title("[cyan]Default output format:[/]")
                     .AddChoices("Tree", "Table", "Summary", "JSON"));
 
-            var riskThreshold = AnsiConsole.Ask<int>("[cyan]High-risk alert threshold (1-10):[/]", 
+            var riskThreshold = AnsiConsole.Ask<int>("[cyan]High-risk alert threshold (1-10):[/]",
                 int.Parse(_settings["RISK_THRESHOLD"]));
 
-            var autoSave = AnsiConsole.Confirm("[cyan]Auto-save scan results?[/]", 
+            var autoSave = AnsiConsole.Confirm("[cyan]Auto-save scan results?[/]",
                 bool.Parse(_settings["AUTO_SAVE"]));
 
             _settings["OUTPUT_FORMAT"] = format;
@@ -203,7 +228,7 @@ namespace engine
         {
             SpectreDisplay.ShowHeader("🛠️ Advanced Options");
 
-            var verboseLogging = AnsiConsole.Confirm("[cyan]Enable verbose logging?[/]", 
+            var verboseLogging = AnsiConsole.Confirm("[cyan]Enable verbose logging?[/]",
                 bool.Parse(_settings["VERBOSE_LOGGING"]));
 
             _settings["VERBOSE_LOGGING"] = verboseLogging.ToString();
@@ -246,10 +271,10 @@ namespace engine
         private static void ShowAbout()
         {
             AnsiConsole.Clear();
-            
+
             // Display full banner
             Banner.DisplayFull();
-            
+
             var aboutPanel = new Panel(
                 new Markup(
                     "[bold yellow]🎯 RaiderRed - Advanced Reconnaissance Toolkit[/]\n\n" +
@@ -305,7 +330,7 @@ namespace engine
             SpectreDisplay.ShowHeader("🔄 Reset Configuration");
 
             var confirm = AnsiConsole.Confirm("[red]Are you sure you want to reset all settings to defaults?[/]");
-            
+
             if (confirm)
             {
                 _settings = new Dictionary<string, string>

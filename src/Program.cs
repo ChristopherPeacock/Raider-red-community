@@ -14,9 +14,9 @@ namespace engine
             while (true)
             {
                 AnsiConsole.Clear();
-                
+
                 Banner.DisplayCompact();
-                
+
                 // Create a selection prompt with SpectreConsole
                 var choice = AnsiConsole.Prompt(
                     new SelectionPrompt<string>()
@@ -25,7 +25,7 @@ namespace engine
                         .MoreChoicesText("[grey](Move up and down to reveal more options)[/]")
                         .AddChoices(new[] {
                             "📜 History",
-                            "🌐 External Scan", 
+                            "🌐 External Scan",
                             "🔍 Internal Scan",
                             "🔧 Settings",
                             "📊 View Subdomain Tree",
@@ -61,7 +61,7 @@ namespace engine
                         SpectreDisplay.ShowError("Unknown command");
                         break;
                 }
-                
+
                 if (choice != "🚪 Exit")
                 {
                     AnsiConsole.WriteLine();
@@ -76,10 +76,10 @@ namespace engine
             try
             {
                 SpectreDisplay.ShowHeader("Subdomain Discovery Viewer");
-                
+
                 // Get available targets
                 var targets = await GetAvailableTargets();
-                
+
                 if (!targets.Any())
                 {
                     SpectreDisplay.ShowError("No targets found. Please run an external scan first.");
@@ -103,16 +103,8 @@ namespace engine
         {
             try
             {
-                var request = new engine.ApiClients.APIClient();
-                string apiUrl = engine.External.History.GetApiUrl();
-                string fullUrl = $"{apiUrl}/api/history";
-                
-                var response = await request.GetAsync(fullUrl);
-                var dataArray = Newtonsoft.Json.Linq.JArray.Parse(response);
-
-                return dataArray?.Select(item => item["name"]?.ToString())
-                              .Where(name => !string.IsNullOrEmpty(name))
-                              .ToList() ?? new List<string>();
+                var dataManager = new engine.Data.DataStorageManager();
+                return await dataManager.GetTargetsAsync();
             }
             catch (Exception)
             {
@@ -125,9 +117,9 @@ namespace engine
             try
             {
                 SpectreDisplay.ShowDiscoveryProgress($"Loading data for {targetName}...");
-                
+
                 var targetData = await GetTargetWithSubdomains(targetName);
-                
+
                 if (targetData == null)
                 {
                     SpectreDisplay.ShowError($"No data found for target: {targetName}");
@@ -169,100 +161,23 @@ namespace engine
         {
             try
             {
-                var client = new HttpClient();
-                string baseUrl = engine.External.History.GetApiUrl();
-                
+                var dataManager = new engine.Data.DataStorageManager();
                 SpectreDisplay.ShowDiscoveryProgress($"Loading target data for {targetName}...");
 
-                // Get target data with subdomains and discoveries
-                string apiUrl = $"{baseUrl}/api/targets/{targetName}";
-                string response = await client.GetStringAsync(apiUrl);
-                var targetResponse = System.Text.Json.JsonSerializer.Deserialize<engine.Models.TargetApiResponse>(response);
+                var targetInfo = await dataManager.GetTargetWithSubdomainsAsync(targetName);
 
-                if (targetResponse?.Subdomains == null || !targetResponse.Subdomains.Any())
+                if (targetInfo == null || !targetInfo.Subdomains.Any())
                 {
                     SpectreDisplay.ShowError("No subdomains found for this target.");
                     return null;
                 }
 
-                SpectreDisplay.ShowDiscoveryProgress($"Processing {targetResponse.Subdomains.Count} subdomains with discovery data...");
+                targetInfo.Domain = ExtractDomainFromSubdomains(targetInfo.Subdomains);
 
-                // Convert API response to our domain models
-                var subdomains = new List<engine.Models.SubdomainDiscovery>();
-                
-                foreach (var apiSubdomain in targetResponse.Subdomains)
-                {
-                    var subdomain = new engine.Models.SubdomainDiscovery
-                    {
-                        Id = apiSubdomain.Id,
-                        SubdomainName = apiSubdomain.Subdomain,
-                        Ips = new List<string>(),
-                        Cnames = new List<string>(),
-                        Status = "Discovery Pending"
-                    };
+                var totalIps = targetInfo.Subdomains.Sum(s => s.Ips.Count);
+                var totalCnames = targetInfo.Subdomains.Sum(s => s.Cnames.Count);
+                SpectreDisplay.ShowSuccess($"Loaded {targetInfo.Subdomains.Count} subdomains with {totalIps} IPs and {totalCnames} CNAMEs");
 
-                    // Process discovery data if available
-                    if (apiSubdomain.Discoveries.Any())
-                    {
-                        var discovery = apiSubdomain.Discoveries.First(); // Take the first discovery record
-                        
-                        // Parse IPs from JSON string
-                        if (!string.IsNullOrEmpty(discovery.IpsJson) && discovery.IpsJson != "[]")
-                        {
-                            try
-                            {
-                                var ips = System.Text.Json.JsonSerializer.Deserialize<List<string>>(discovery.IpsJson);
-                                subdomain.Ips = ips ?? new List<string>();
-                            }
-                            catch (System.Text.Json.JsonException)
-                            {
-                                // If parsing fails, keep empty list
-                                subdomain.Ips = new List<string>();
-                            }
-                        }
-
-                        // Parse CNAMEs from JSON string
-                        if (!string.IsNullOrEmpty(discovery.CnamesJson) && discovery.CnamesJson != "[]")
-                        {
-                            try
-                            {
-                                var cnames = System.Text.Json.JsonSerializer.Deserialize<List<string>>(discovery.CnamesJson);
-                                subdomain.Cnames = cnames ?? new List<string>();
-                            }
-                            catch (System.Text.Json.JsonException)
-                            {
-                                // If parsing fails, keep empty list
-                                subdomain.Cnames = new List<string>();
-                            }
-                        }
-
-                        subdomain.Identified = discovery.Identified;
-                        subdomain.RiskScore = discovery.RiskScore;
-                        
-                        // Determine status based on available data
-                        if (subdomain.Ips.Any() || subdomain.Cnames.Any() || !string.IsNullOrEmpty(subdomain.Identified))
-                        {
-                            subdomain.Status = "Analyzed";
-                        }
-                        else
-                        {
-                            subdomain.Status = "Basic Data Only";
-                        }
-                    }
-
-                    subdomains.Add(subdomain);
-                }
-
-                var targetInfo = new engine.Models.TargetInfo
-                {
-                    Name = targetName,
-                    Domain = ExtractDomainFromSubdomains(subdomains),
-                    Subdomains = subdomains
-                };
-
-                var totalIps = subdomains.Sum(s => s.Ips.Count);
-                var totalCnames = subdomains.Sum(s => s.Cnames.Count);
-                SpectreDisplay.ShowSuccess($"Loaded {subdomains.Count} subdomains with {totalIps} IPs and {totalCnames} CNAMEs");
                 return targetInfo;
             }
             catch (Exception ex)
@@ -288,5 +203,5 @@ namespace engine
             }
             return "Unknown";
         }
-    }    
+    }
 }

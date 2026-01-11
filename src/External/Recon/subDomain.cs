@@ -33,7 +33,7 @@ namespace engine.External.Recon
                 SpectreDisplay.ShowDiscoveryProgress($"Querying certificate transparency logs for {rootDomain}...");
 
                 string certLogUrl = $"https://crt.sh/?q=%25.{rootDomain}&output=json";
-                
+
                 try
                 {
                     string response = await client.GetStringAsync(certLogUrl);
@@ -59,7 +59,7 @@ namespace engine.External.Recon
                                     {
                                         AnsiConsole.MarkupLine($"[dim]Discovered: {cleaned}[/]");
                                         subDomainsList.Add(cleaned);
-                                        
+
                                         // Add small delay to make progress visible
                                         await Task.Delay(10);
                                     }
@@ -79,13 +79,13 @@ namespace engine.External.Recon
                             .Title($"[bold yellow]🔍 Discovered Subdomains for {rootDomain}[/]");
 
                         table.AddColumn("[bold]Subdomain[/]");
-                        
+
                         var displayCount = Math.Min(10, subDomainsList.Count);
                         for (int i = 0; i < displayCount; i++)
                         {
                             table.AddRow($"[aqua]{subDomainsList[i]}[/]");
                         }
-                        
+
                         if (subDomainsList.Count > 10)
                         {
                             table.AddRow($"[dim]... and {subDomainsList.Count - 10} more[/]");
@@ -94,28 +94,26 @@ namespace engine.External.Recon
                         AnsiConsole.Write(table);
                     }
 
-                    // Save to API
+                    // Save results using DataStorageManager
                     SpectreDisplay.ShowDiscoveryProgress("Saving results to database...");
-                    
-                    string url = $"{baseUrl}/api/subdomains";
-                    string payload = JsonSerializer.Serialize(new
+
+                    // Create SubdomainDiscovery objects
+                    var subdomainDiscoveries = subDomainsList.Select(sub => new engine.Models.SubdomainDiscovery
                     {
-                        target = targetName,
-                        subdomains = subDomainsList
-                    });
+                        SubdomainName = sub,
+                        Ips = new List<string>(),
+                        Cnames = new List<string>(),
+                        Identified = ""
+                    }).ToList();
 
-                    var api = new APIClient();
-                    var result = await api.PostAsync(url, payload);
+                    var dataManager = new engine.Data.DataStorageManager();
+                    bool saved = await dataManager.SaveScanResultAsync(targetName, subdomainDiscoveries);
 
-                    if (result == "Sending to api failed")
+                    if (!saved)
                     {
                         string fileName = $"subdomains_{rootDomain}.txt";
                         await File.WriteAllLinesAsync(fileName, subDomainsList);
-                        SpectreDisplay.ShowError($"API save failed. Subdomains saved to {fileName}");
-                    }
-                    else
-                    {
-                        SpectreDisplay.ShowSuccess("Results saved to database successfully");
+                        SpectreDisplay.ShowWarning($"⚠️ Could not save to database. Subdomains saved to {fileName}");
                     }
 
                     return subDomainsList.ToArray();
