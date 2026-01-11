@@ -128,8 +128,6 @@ SQLite database includes two tables:
 - Select "Reset Connection Check"
 - Run next scan - will automatically detect API
 
-## Migration Notes
-
 ### Existing Data
 
 - Previous API-saved data remains accessible when API is available
