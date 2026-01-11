@@ -14,7 +14,6 @@ namespace engine.External.Recon
     {
         public static async Task<string[]> Run(string domain, string targetName)
         {
-            string baseUrl = History.GetApiUrl();
             var subDomainsList = new List<string>();
             string rootDomain = Filter(domain);
             string testSubdomain = "www." + rootDomain;

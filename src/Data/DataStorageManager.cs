@@ -54,23 +54,27 @@ namespace engine.Data
                 try
                 {
                     // Try to save to API
-                    var apiClient = new engine.ApiClients.APIClient();
-                    var scanResult = new
+                    string? apiUrl = engine.External.History.GetApiUrl();
+
+                    if (!string.IsNullOrEmpty(apiUrl))
                     {
-                        target = targetName,
-                        subdomains = subdomains.Select(s => s.SubdomainName).ToList()
-                    };
+                        var apiClient = new engine.ApiClients.APIClient();
+                        var scanResult = new
+                        {
+                            target = targetName,
+                            subdomains = subdomains.Select(s => s.SubdomainName).ToList()
+                        };
 
-                    string json = Newtonsoft.Json.JsonConvert.SerializeObject(scanResult);
-                    string apiUrl = engine.External.History.GetApiUrl();
-                    string fullUrl = $"{apiUrl}/api/history";
+                        string json = Newtonsoft.Json.JsonConvert.SerializeObject(scanResult);
+                        string fullUrl = $"{apiUrl}/api/history";
 
-                    var response = await apiClient.PostAsync(fullUrl, json);
+                        var response = await apiClient.PostAsync(fullUrl, json);
 
-                    if (response.Contains("Success"))
-                    {
-                        SpectreDisplay.ShowSuccess("✅ Results saved to API successfully");
-                        return true;
+                        if (response.Contains("Success"))
+                        {
+                            SpectreDisplay.ShowSuccess("✅ Results saved to API successfully");
+                            return true;
+                        }
                     }
                 }
                 catch (Exception ex)
@@ -101,19 +105,23 @@ namespace engine.Data
             {
                 try
                 {
-                    var request = new engine.ApiClients.APIClient();
-                    string apiUrl = engine.External.History.GetApiUrl();
-                    string fullUrl = $"{apiUrl}/api/history";
+                    string? apiUrl = engine.External.History.GetApiUrl();
 
-                    var response = await request.GetAsync(fullUrl);
-                    var dataArray = Newtonsoft.Json.Linq.JArray.Parse(response);
+                    if (!string.IsNullOrEmpty(apiUrl))
+                    {
+                        var request = new engine.ApiClients.APIClient();
+                        string fullUrl = $"{apiUrl}/api/history";
 
-                    var targets = dataArray?.Select(item => item["name"]?.ToString())
-                                  .Where(name => !string.IsNullOrEmpty(name))
-                                  .ToList() ?? new List<string>();
+                        var response = await request.GetAsync(fullUrl);
+                        var dataArray = Newtonsoft.Json.Linq.JArray.Parse(response);
 
-                    if (targets.Any())
-                        return targets;
+                        var targets = dataArray?.Select(item => item["name"]?.ToString())
+                                      .Where(name => !string.IsNullOrEmpty(name))
+                                      .ToList() ?? new List<string>();
+
+                        if (targets.Any())
+                            return targets;
+                    }
                 }
                 catch
                 {
@@ -133,65 +141,69 @@ namespace engine.Data
             {
                 try
                 {
-                    var client = new HttpClient();
-                    string baseUrl = engine.External.History.GetApiUrl();
-                    string apiUrl = $"{baseUrl}/api/targets/{targetName}";
-                    string response = await client.GetStringAsync(apiUrl);
-                    var targetResponse = System.Text.Json.JsonSerializer.Deserialize<engine.Models.TargetApiResponse>(response);
+                    string? baseUrl = engine.External.History.GetApiUrl();
 
-                    if (targetResponse?.Subdomains != null && targetResponse.Subdomains.Any())
+                    if (!string.IsNullOrEmpty(baseUrl))
                     {
-                        var subdomains = new List<engine.Models.SubdomainDiscovery>();
+                        var client = new HttpClient();
+                        string apiUrl = $"{baseUrl}/api/targets/{targetName}";
+                        string response = await client.GetStringAsync(apiUrl);
+                        var targetResponse = System.Text.Json.JsonSerializer.Deserialize<engine.Models.TargetApiResponse>(response);
 
-                        foreach (var apiSubdomain in targetResponse.Subdomains)
+                        if (targetResponse?.Subdomains != null && targetResponse.Subdomains.Any())
                         {
-                            var subdomain = new engine.Models.SubdomainDiscovery
-                            {
-                                Id = apiSubdomain.Id,
-                                SubdomainName = apiSubdomain.Subdomain,
-                                Ips = new List<string>(),
-                                Cnames = new List<string>(),
-                                Identified = ""
-                            };
+                            var subdomains = new List<engine.Models.SubdomainDiscovery>();
 
-                            if (apiSubdomain.Discoveries != null && apiSubdomain.Discoveries.Any())
+                            foreach (var apiSubdomain in targetResponse.Subdomains)
                             {
-                                var disc = apiSubdomain.Discoveries.First();
-
-                                // Parse IPs from JSON string
-                                if (!string.IsNullOrEmpty(disc.IpsJson) && disc.IpsJson != "[]")
+                                var subdomain = new engine.Models.SubdomainDiscovery
                                 {
-                                    try
+                                    Id = apiSubdomain.Id,
+                                    SubdomainName = apiSubdomain.Subdomain,
+                                    Ips = new List<string>(),
+                                    Cnames = new List<string>(),
+                                    Identified = ""
+                                };
+
+                                if (apiSubdomain.Discoveries != null && apiSubdomain.Discoveries.Any())
+                                {
+                                    var disc = apiSubdomain.Discoveries.First();
+
+                                    // Parse IPs from JSON string
+                                    if (!string.IsNullOrEmpty(disc.IpsJson) && disc.IpsJson != "[]")
                                     {
-                                        var ips = System.Text.Json.JsonSerializer.Deserialize<List<string>>(disc.IpsJson);
-                                        subdomain.Ips = ips ?? new List<string>();
+                                        try
+                                        {
+                                            var ips = System.Text.Json.JsonSerializer.Deserialize<List<string>>(disc.IpsJson);
+                                            subdomain.Ips = ips ?? new List<string>();
+                                        }
+                                        catch { subdomain.Ips = new List<string>(); }
                                     }
-                                    catch { subdomain.Ips = new List<string>(); }
+
+                                    // Parse CNAMEs from JSON string
+                                    if (!string.IsNullOrEmpty(disc.CnamesJson) && disc.CnamesJson != "[]")
+                                    {
+                                        try
+                                        {
+                                            var cnames = System.Text.Json.JsonSerializer.Deserialize<List<string>>(disc.CnamesJson);
+                                            subdomain.Cnames = cnames ?? new List<string>();
+                                        }
+                                        catch { subdomain.Cnames = new List<string>(); }
+                                    }
+
+                                    subdomain.Identified = disc.Identified ?? "";
                                 }
 
-                                // Parse CNAMEs from JSON string
-                                if (!string.IsNullOrEmpty(disc.CnamesJson) && disc.CnamesJson != "[]")
-                                {
-                                    try
-                                    {
-                                        var cnames = System.Text.Json.JsonSerializer.Deserialize<List<string>>(disc.CnamesJson);
-                                        subdomain.Cnames = cnames ?? new List<string>();
-                                    }
-                                    catch { subdomain.Cnames = new List<string>(); }
-                                }
-
-                                subdomain.Identified = disc.Identified ?? "";
+                                subdomains.Add(subdomain);
                             }
 
-                            subdomains.Add(subdomain);
+                            return new engine.Models.TargetInfo
+                            {
+                                Id = targetResponse.Id,
+                                Name = targetResponse.Name,
+                                Subdomains = subdomains
+                            };
                         }
-
-                        return new engine.Models.TargetInfo
-                        {
-                            Id = targetResponse.Id,
-                            Name = targetResponse.Name,
-                            Subdomains = subdomains
-                        };
                     }
                 }
                 catch

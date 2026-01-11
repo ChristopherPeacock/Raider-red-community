@@ -17,7 +17,7 @@ namespace engine.External
         public static string FindEnvFile()
         {
             string currentDir = AppDomain.CurrentDomain.BaseDirectory;
-            
+
             while (currentDir != null)
             {
                 string envPath = Path.Combine(currentDir, ".env");
@@ -25,12 +25,12 @@ namespace engine.External
                 {
                     return envPath;
                 }
-                
+
                 // Move up one directory
                 DirectoryInfo parent = Directory.GetParent(currentDir);
                 currentDir = parent?.FullName;
             }
-            
+
             throw new FileNotFoundException(".env file not found in any parent directory");
         }
 
@@ -38,34 +38,34 @@ namespace engine.External
         public static void LoadEnvFile()
         {
             if (_envVariables != null) return; // Already loaded
-            
+
             _envVariables = new Dictionary<string, string>();
-            
+
             try
             {
                 string envPath = FindEnvFile();
                 string[] lines = File.ReadAllLines(envPath);
-                
+
                 foreach (string line in lines)
                 {
                     // Skip empty lines and comments
                     if (string.IsNullOrWhiteSpace(line) || line.StartsWith("#"))
                         continue;
-                    
+
                     // Split on first '=' character
                     int equalIndex = line.IndexOf('=');
                     if (equalIndex > 0)
                     {
                         string key = line.Substring(0, equalIndex).Trim();
                         string value = line.Substring(equalIndex + 1).Trim();
-                        
+
                         // Remove quotes if present
                         if ((value.StartsWith("\"") && value.EndsWith("\"")) ||
                             (value.StartsWith("'") && value.EndsWith("'")))
                         {
                             value = value.Substring(1, value.Length - 2);
                         }
-                        
+
                         _envVariables[key] = value;
                     }
                 }
@@ -84,38 +84,38 @@ namespace engine.External
         }
 
         // Get API URL from .env file
-        public static string GetApiUrl()
+        public static string? GetApiUrl()
         {
-            string baseUrl = GetEnvVariable("CSURL") ?? GetEnvVariable("VITE_API_URL") ?? GetEnvVariable("API_URL") ?? GetEnvVariable("BASE_URL") ?? GetEnvVariable("URL");
-            
-            if (string.IsNullOrEmpty(baseUrl))
+            try
             {
-                throw new InvalidOperationException("API URL not found in .env file. Please add CSURL, VITE_API_URL, API_URL, BASE_URL, or URL to your .env file.");
+                string? baseUrl = GetEnvVariable("CSURL") ?? GetEnvVariable("VITE_API_URL") ?? GetEnvVariable("API_URL") ?? GetEnvVariable("BASE_URL") ?? GetEnvVariable("URL");
+
+                // Return null if not configured - will trigger SQLite fallback
+                return baseUrl;
             }
-            
-            return baseUrl;
+            catch
+            {
+                // If .env file doesn't exist or can't be read, return null for SQLite fallback
+                return null;
+            }
         }
 
         public static async Task<string> Show()
         {
             AnsiConsole.Clear();
             SpectreDisplay.ShowHeader("Scan History");
-            
+
             try
             {
-                var request = new APIClient();
-                string apiUrl = GetApiUrl();
-                string fullUrl = $"{apiUrl}/api/history";
-                
                 SpectreDisplay.ShowDiscoveryProgress("Fetching scan history...");
-                var response = await request.GetAsync(fullUrl);
-                
-                var dataArray = Newtonsoft.Json.Linq.JArray.Parse(response);
 
-                if (dataArray != null && dataArray.Count > 0)
+                var dataManager = new engine.Data.DataStorageManager();
+                var targets = await dataManager.GetTargetsAsync();
+
+                if (targets != null && targets.Count > 0)
                 {
-                    SpectreDisplay.ShowSuccess($"Found {dataArray.Count} targets in history");
-                    
+                    SpectreDisplay.ShowSuccess($"Found {targets.Count} targets in history");
+
                     var table = new Table()
                         .Border(TableBorder.Rounded)
                         .BorderColor(Color.Blue)
@@ -126,9 +126,8 @@ namespace engine.External
                     table.AddColumn(new TableColumn("[bold]Status[/]").Centered());
 
                     int index = 1;
-                    foreach (var item in dataArray)
+                    foreach (var target in targets)
                     {
-                        string? target = item["name"]?.ToString();
                         table.AddRow(
                             $"[dim]{index}[/]",
                             $"[aqua]{target ?? "NULL/EMPTY"}[/]",
